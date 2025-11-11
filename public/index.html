@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Embedded Auth - Login</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/semantic-ui@2.5.0/dist/semantic.min.css">
+  <style>
+    body {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    }
+    
+    .container {
+      background: white;
+      border-radius: 12px;
+      padding: 3rem;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+      max-width: 500px;
+      width: 90%;
+      transition: all 0.3s ease;
+    }
+    
+    .login-buttons {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+    
+    .login-form {
+      display: none;
+      animation: slideDown 0.3s ease;
+    }
+    
+    .login-form.active {
+      display: block;
+    }
+    
+    @keyframes slideDown {
+      from {
+        opacity: 0;
+        transform: translateY(-10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    
+    .back-button {
+      margin-bottom: 1.5rem;
+    }
+    
+    .message {
+      margin-top: 1rem;
+    }
+    
+    h1 {
+      text-align: center;
+      color: #333;
+      margin-bottom: 2rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Sign In</h1>
+    
+    <!-- Login Buttons Section -->
+    <div id="loginButtons" class="login-buttons">
+      <button class="ui fluid large primary button" onclick="showLoginForm('code')">
+        Login with Code
+      </button>
+      <button class="ui fluid large primary button" onclick="showLoginForm('password')">
+        Login with Password
+      </button>
+      <button class="ui fluid large primary button" onclick="showLoginForm('enterprise')">
+        Login with Enterprise
+      </button>
+    </div>
+    
+    <!-- Login Forms Section -->
+    <div id="loginForms">
+      <!-- Code Login Form -->
+      <div id="codeForm" class="login-form">
+        <button class="ui button back-button" onclick="hideLoginForm()">
+          <i class="arrow left icon"></i> Back
+        </button>
+        <form class="ui form" id="codeLoginForm" onsubmit="handleCodeLogin(event)">
+          <div class="field">
+            <label>Screenings Code</label>
+            <input type="text" name="screenings_code" placeholder="Enter your code" required>
+          </div>
+          <button type="submit" class="ui fluid large primary button">
+            Sign In
+          </button>
+        </form>
+        <div id="codeMessage" class="ui message" style="display: none;"></div>
+        
+        <!-- MFA Enrollment Form (hidden initially) -->
+        <div id="mfaEnrollmentForm" style="display: none;">
+          <h3>Enroll MFA Authenticator</h3>
+          <p>Scan the QR code with your authenticator app, then enter the code to complete enrollment.</p>
+          <div id="qrCodeContainer" style="text-align: center; margin: 1rem 0;">
+            <!-- QR code will be displayed here -->
+          </div>
+          <div id="secretContainer" style="text-align: center; margin: 1rem 0; font-family: monospace; word-break: break-all;">
+            <!-- Secret will be displayed here -->
+          </div>
+          <form class="ui form" id="mfaEnrollConfirmForm" onsubmit="handleMFAEnrollConfirm(event)">
+            <div class="field">
+              <label>OTP Code</label>
+              <input type="text" name="otp_code" placeholder="Enter OTP code from your app" required maxlength="6">
+            </div>
+            <button type="submit" class="ui fluid large primary button">
+              Complete Enrollment
+            </button>
+          </form>
+          <div id="mfaEnrollmentMessage" class="ui message" style="display: none;"></div>
+        </div>
+        
+        <!-- MFA Form (hidden initially) -->
+        <div id="mfaForm" style="display: none;">
+          <h3>Multi-Factor Authentication</h3>
+          <p>Please enter the OTP code sent to your device.</p>
+          <form class="ui form" id="mfaVerifyForm" onsubmit="handleMFAVerify(event)">
+            <div class="field">
+              <label>OTP Code</label>
+              <input type="text" name="otp_code" placeholder="Enter OTP code" required maxlength="6">
+            </div>
+            <button type="submit" class="ui fluid large primary button">
+              Verify
+            </button>
+          </form>
+          <div id="mfaMessage" class="ui message" style="display: none;"></div>
+        </div>
+      </div>
+      
+      <!-- Password Login Form (ROPG) -->
+      <div id="passwordForm" class="login-form">
+        <button class="ui button back-button" onclick="hideLoginForm()">
+          <i class="arrow left icon"></i> Back
+        </button>
+        <form class="ui form" id="passwordLoginForm" onsubmit="handlePasswordLogin(event)">
+          <div class="field">
+            <label>Username</label>
+            <input type="text" name="username" placeholder="Enter your username" required>
+          </div>
+          <div class="field">
+            <label>Password</label>
+            <input type="password" name="password" placeholder="Enter your password" required>
+          </div>
+          <button type="submit" class="ui fluid large primary button">
+            Sign In
+          </button>
+        </form>
+        <div id="passwordMessage" class="ui message" style="display: none;"></div>
+      </div>
+      
+      <!-- Enterprise Login Form (Placeholder) -->
+      <div id="enterpriseForm" class="login-form">
+        <button class="ui button back-button" onclick="hideLoginForm()">
+          <i class="arrow left icon"></i> Back
+        </button>
+        <div class="ui placeholder segment">
+          <div class="ui icon header">
+            <i class="building icon"></i>
+            Login with Enterprise
+          </div>
+          <p>This login flow is not yet implemented.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+  
+  <script src="https://cdn.jsdelivr.net/npm/semantic-ui@2.5.0/dist/semantic.min.js"></script>
+  <script>
+    function showLoginForm(type) {
+      // Hide all buttons
+      document.getElementById('loginButtons').style.display = 'none';
+      
+      // Hide all forms
+      document.querySelectorAll('.login-form').forEach(form => {
+        form.classList.remove('active');
+      });
+      
+      // Show the selected form
+      const formId = type + 'Form';
+      document.getElementById(formId).classList.add('active');
+    }
+    
+    function hideLoginForm() {
+      // Show buttons
+      document.getElementById('loginButtons').style.display = 'flex';
+      
+      // Hide all forms
+      document.querySelectorAll('.login-form').forEach(form => {
+        form.classList.remove('active');
+      });
+      
+      // Clear forms and messages
+      const passwordForm = document.getElementById('passwordLoginForm');
+      const codeForm = document.getElementById('codeLoginForm');
+      const mfaForm = document.getElementById('mfaForm');
+      const mfaEnrollmentForm = document.getElementById('mfaEnrollmentForm');
+      const mfaVerifyForm = document.getElementById('mfaVerifyForm');
+      const mfaEnrollConfirmForm = document.getElementById('mfaEnrollConfirmForm');
+      
+      if (passwordForm) passwordForm.reset();
+      if (codeForm) {
+        codeForm.reset();
+        codeForm.style.display = 'block';
+      }
+      if (mfaForm) mfaForm.style.display = 'none';
+      if (mfaEnrollmentForm) mfaEnrollmentForm.style.display = 'none';
+      if (mfaVerifyForm) mfaVerifyForm.reset();
+      if (mfaEnrollConfirmForm) mfaEnrollConfirmForm.reset();
+      
+      // Clear QR code and secret
+      const qrContainer = document.getElementById('qrCodeContainer');
+      const secretContainer = document.getElementById('secretContainer');
+      if (qrContainer) qrContainer.innerHTML = '';
+      if (secretContainer) secretContainer.innerHTML = '';
+      
+      const mfaEnrollmentMessage = document.getElementById('mfaEnrollmentMessage');
+      if (mfaEnrollmentMessage) {
+        mfaEnrollmentMessage.style.display = 'none';
+        mfaEnrollmentMessage.className = 'ui message';
+        mfaEnrollmentMessage.textContent = '';
+      }
+      
+      const passwordMessage = document.getElementById('passwordMessage');
+      const codeMessage = document.getElementById('codeMessage');
+      const mfaMessage = document.getElementById('mfaMessage');
+      
+      if (passwordMessage) {
+        passwordMessage.style.display = 'none';
+        passwordMessage.className = 'ui message';
+        passwordMessage.textContent = '';
+      }
+      if (codeMessage) {
+        codeMessage.style.display = 'none';
+        codeMessage.className = 'ui message';
+        codeMessage.textContent = '';
+      }
+      if (mfaMessage) {
+        mfaMessage.style.display = 'none';
+        mfaMessage.className = 'ui message';
+        mfaMessage.textContent = '';
+      }
+      
+      // Clear MFA token from localStorage
+      localStorage.removeItem('mfa_token');
+    }
+    
+    async function handlePasswordLogin(event) {
+      event.preventDefault();
+      
+      const form = event.target;
+      const formData = new FormData(form);
+      const username = formData.get('username');
+      const password = formData.get('password');
+      
+      const messageDiv = document.getElementById('passwordMessage');
+      messageDiv.style.display = 'block';
+      messageDiv.className = 'ui message';
+      messageDiv.innerHTML = '<div class="ui active inline loader"></div> Authenticating...';
+      
+      try {
+        const response = await fetch('/api/login/password', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ username, password })
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok) {
+          // Store tokens
+          if (data.token) {
+            localStorage.setItem('auth_token', data.token);
+          }
+          if (data.id_token) {
+            localStorage.setItem('id_token', data.id_token);
+          }
+          if (data.expires_in) {
+            localStorage.setItem('expires_in', data.expires_in);
+          }
+          // Redirect to profile page
+          window.location.href = '/profile';
+        } else {
+          messageDiv.className = 'ui error message';
+          messageDiv.innerHTML = `<i class="exclamation circle icon"></i> ${data.error || 'Login failed'}`;
+        }
+      } catch (error) {
+        messageDiv.className = 'ui error message';
+        messageDiv.innerHTML = `<i class="exclamation circle icon"></i> An error occurred: ${error.message}`;
+      }
+    }
+    
+    async function handleCodeLogin(event) {
+      event.preventDefault();
+      
+      const form = event.target;
+      const formData = new FormData(form);
+      const screenings_code = formData.get('screenings_code');
+      
+      const messageDiv = document.getElementById('codeMessage');
+      messageDiv.style.display = 'block';
+      messageDiv.className = 'ui message';
+      messageDiv.innerHTML = '<div class="ui active inline loader"></div> Authenticating...';
+      
+      try {
+        const response = await fetch('/api/login/code', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ screenings_code })
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok) {
+          // Check if MFA is required
+          if (data.mfa_required && data.mfa_token) {
+            // Hide the code form and show MFA form
+            form.style.display = 'none';
+            messageDiv.style.display = 'none';
+            
+            // Store mfa_token for verification
+            localStorage.setItem('mfa_token', data.mfa_token);
+            
+            // Show MFA form and initiate challenge
+            const mfaForm = document.getElementById('mfaForm');
+            mfaForm.style.display = 'block';
+            
+            // Initiate MFA challenge
+            await initiateMFAChallenge(data.mfa_token);
+          } else if (data.token) {
+            // Store tokens
+            if (data.token) {
+              localStorage.setItem('auth_token', data.token);
+            }
+            if (data.id_token) {
+              localStorage.setItem('id_token', data.id_token);
+            }
+            if (data.expires_in) {
+              localStorage.setItem('expires_in', data.expires_in);
+            }
+            // Redirect to profile page
+            window.location.href = '/profile';
+          }
+        } else {
+          messageDiv.className = 'ui error message';
+          messageDiv.innerHTML = `<i class="exclamation circle icon"></i> ${data.error || 'Login failed'}`;
+        }
+      } catch (error) {
+        messageDiv.className = 'ui error message';
+        messageDiv.innerHTML = `<i class="exclamation circle icon"></i> An error occurred: ${error.message}`;
+      }
+    }
+    
+    async function initiateMFAChallenge(mfaToken) {
+      const mfaMessage = document.getElementById('mfaMessage');
+      mfaMessage.style.display = 'block';
+      mfaMessage.className = 'ui info message';
+      mfaMessage.innerHTML = '<div class="ui active inline loader"></div> Checking MFA factors...';
+      
+      try {
+        // First, check for enrolled factors (required)
+        const factorsResponse = await fetch('/api/mfa/factors', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ mfa_token: mfaToken })
+        });
+        
+        const factorsData = await factorsResponse.json();
+        
+        // Check if user has enrolled factors
+        if (factorsData.success && factorsData.factors && factorsData.factors.length > 0) {
+          // User has factors, proceed with challenge
+          mfaMessage.innerHTML = '<div class="ui active inline loader"></div> Sending OTP code...';
+          
+          const challengeResponse = await fetch('/api/mfa/challenge', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ mfa_token: mfaToken })
+          });
+          
+          const challengeData = await challengeResponse.json();
+          
+          if (challengeResponse.ok && challengeData.success) {
+            mfaMessage.className = 'ui success message';
+            mfaMessage.innerHTML = '<i class="check circle icon"></i> OTP code has been sent. Please check your device.';
+          } else {
+            mfaMessage.className = 'ui error message';
+            mfaMessage.innerHTML = `<i class="exclamation circle icon"></i> ${challengeData.error || 'Failed to send OTP code'}`;
+          }
+        } else {
+          // No factors enrolled - start enrollment process
+          mfaMessage.style.display = 'none';
+          await startMFAEnrollment(mfaToken);
+        }
+      } catch (error) {
+        mfaMessage.className = 'ui error message';
+        mfaMessage.innerHTML = `<i class="exclamation circle icon"></i> An error occurred: ${error.message}`;
+      }
+    }
+    
+    async function startMFAEnrollment(mfaToken) {
+      // Hide MFA form and show enrollment form
+      const mfaForm = document.getElementById('mfaForm');
+      const mfaEnrollmentForm = document.getElementById('mfaEnrollmentForm');
+      const mfaEnrollmentMessage = document.getElementById('mfaEnrollmentMessage');
+      
+      if (mfaForm) mfaForm.style.display = 'none';
+      if (mfaEnrollmentForm) mfaEnrollmentForm.style.display = 'block';
+      
+      mfaEnrollmentMessage.style.display = 'block';
+      mfaEnrollmentMessage.className = 'ui info message';
+      mfaEnrollmentMessage.innerHTML = '<div class="ui active inline loader"></div> Starting enrollment...';
+      
+      try {
+        const response = await fetch('/api/mfa/associate', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ mfa_token: mfaToken })
+        });
+        
+        const data = await response.json();
+        
+        // Debug logging
+        console.log('Associate response data:', data);
+        
+        if (response.ok && data.success) {
+          // Check if user is already enrolled
+          if (data.already_enrolled) {
+            // User is already enrolled - show message but allow them to verify
+            const qrContainer = document.getElementById('qrCodeContainer');
+            const secretContainer = document.getElementById('secretContainer');
+            
+            // Clear previous content
+            if (qrContainer) qrContainer.innerHTML = '';
+            if (secretContainer) secretContainer.innerHTML = '';
+            
+            mfaEnrollmentMessage.className = 'ui info message';
+            mfaEnrollmentMessage.innerHTML = `<i class="info circle icon"></i> ${data.message || 'You are already enrolled. Please enter your OTP code to continue.'}`;
+          } else {
+            // New enrollment - display QR code and secret
+            const qrContainer = document.getElementById('qrCodeContainer');
+            const secretContainer = document.getElementById('secretContainer');
+            
+            // Clear previous content
+            if (qrContainer) qrContainer.innerHTML = '';
+            if (secretContainer) secretContainer.innerHTML = '';
+            
+            // Check for QR code image (generated on server) or barcode_uri
+            if (data.qr_code_image) {
+              // Server has generated the QR code as a data URI
+              console.log('Displaying server-generated QR code');
+              qrContainer.innerHTML = `<img src="${data.qr_code_image}" alt="QR Code" style="max-width: 300px; height: auto; border: 1px solid #ddd; padding: 10px; background: white; display: block; margin: 0 auto;">`;
+            } else {
+              // Fallback: check for barcode_uri
+              const barcodeUri = data.barcode_uri || data.qr_code || data.uri;
+              
+              if (barcodeUri) {
+                console.log('Found barcode URI:', barcodeUri.substring(0, 50) + '...');
+                
+                if (barcodeUri.startsWith('data:image')) {
+                  // It's already a data URI image
+                  qrContainer.innerHTML = `<img src="${barcodeUri}" alt="QR Code" style="max-width: 300px; height: auto; border: 1px solid #ddd; padding: 10px; background: white; display: block; margin: 0 auto;">`;
+                } else if (barcodeUri.startsWith('otpauth://')) {
+                  // Show message that QR code should have been generated on server
+                  qrContainer.innerHTML = '<p style="color: orange;">QR code generation failed. Please use the secret below to manually add to your authenticator app.</p>';
+                } else {
+                  // Try to use it as an image URL
+                  qrContainer.innerHTML = `<img src="${barcodeUri}" alt="QR Code" style="max-width: 300px; height: auto; border: 1px solid #ddd; padding: 10px; background: white; display: block; margin: 0 auto;" onerror="this.parentElement.innerHTML='<p style=\'color: red;\'>Failed to load QR code image. Please use the secret below.</p>'">`;
+                }
+              } else if (data.secret) {
+                // No QR code available, but we have secret
+                qrContainer.innerHTML = '<p style="color: orange;">QR code not available. Please use the secret below to manually add to your authenticator app.</p>';
+              } else {
+                console.warn('No QR code or secret found in response:', data);
+                qrContainer.innerHTML = '<p style="color: red;">QR code not available. Please contact support.</p>';
+              }
+            }
+            
+            if (data.secret) {
+              secretContainer.innerHTML = `<strong>Secret:</strong> <code style="font-size: 0.9em; word-break: break-all;">${data.secret}</code>`;
+            }
+            
+            mfaEnrollmentMessage.className = 'ui success message';
+            mfaEnrollmentMessage.innerHTML = '<i class="check circle icon"></i> Scan the QR code with your authenticator app, then enter the code below.';
+          }
+        } else {
+          mfaEnrollmentMessage.className = 'ui error message';
+          mfaEnrollmentMessage.innerHTML = `<i class="exclamation circle icon"></i> ${data.error || 'Failed to start enrollment'}`;
+          console.error('Enrollment failed:', data);
+        }
+      } catch (error) {
+        mfaEnrollmentMessage.className = 'ui error message';
+        mfaEnrollmentMessage.innerHTML = `<i class="exclamation circle icon"></i> An error occurred: ${error.message}`;
+      }
+    }
+    
+    async function handleMFAEnrollConfirm(event) {
+      event.preventDefault();
+      
+      const form = event.target;
+      const formData = new FormData(form);
+      const otp_code = formData.get('otp_code');
+      const mfa_token = localStorage.getItem('mfa_token');
+      
+      if (!mfa_token) {
+        const mfaEnrollmentMessage = document.getElementById('mfaEnrollmentMessage');
+        mfaEnrollmentMessage.style.display = 'block';
+        mfaEnrollmentMessage.className = 'ui error message';
+        mfaEnrollmentMessage.innerHTML = '<i class="exclamation circle icon"></i> MFA token not found. Please try logging in again.';
+        return;
+      }
+      
+      const mfaEnrollmentMessage = document.getElementById('mfaEnrollmentMessage');
+      mfaEnrollmentMessage.style.display = 'block';
+      mfaEnrollmentMessage.className = 'ui message';
+      mfaEnrollmentMessage.innerHTML = '<div class="ui active inline loader"></div> Confirming enrollment...';
+      
+      try {
+        const response = await fetch('/api/mfa/associate/confirm', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ mfa_token: mfa_token, otp_code: otp_code })
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok && data.success) {
+          // Enrollment successful - check if tokens were returned
+          if (data.token) {
+            // Tokens returned directly from enrollment confirmation
+            // Store tokens
+            localStorage.setItem('auth_token', data.token);
+            if (data.id_token) {
+              localStorage.setItem('id_token', data.id_token);
+            }
+            if (data.expires_in) {
+              localStorage.setItem('expires_in', data.expires_in);
+            }
+            // Clear MFA token
+            localStorage.removeItem('mfa_token');
+            // Redirect to profile page
+            window.location.href = '/profile';
+          } else {
+            // No tokens returned, proceed with challenge flow
+            mfaEnrollmentMessage.className = 'ui success message';
+            mfaEnrollmentMessage.innerHTML = '<i class="check circle icon"></i> Enrollment successful! Proceeding with authentication...';
+            
+            // Hide enrollment form, show MFA form, and initiate challenge
+            const mfaEnrollmentForm = document.getElementById('mfaEnrollmentForm');
+            const mfaForm = document.getElementById('mfaForm');
+            if (mfaEnrollmentForm) mfaEnrollmentForm.style.display = 'none';
+            if (mfaForm) mfaForm.style.display = 'block';
+            
+            // Now initiate the challenge
+            await initiateMFAChallenge(mfa_token);
+          }
+        } else {
+          mfaEnrollmentMessage.className = 'ui error message';
+          mfaEnrollmentMessage.innerHTML = `<i class="exclamation circle icon"></i> ${data.error || 'Enrollment confirmation failed'}`;
+        }
+      } catch (error) {
+        mfaEnrollmentMessage.className = 'ui error message';
+        mfaEnrollmentMessage.innerHTML = `<i class="exclamation circle icon"></i> An error occurred: ${error.message}`;
+      }
+    }
+    
+    async function handleMFAVerify(event) {
+      event.preventDefault();
+      
+      const form = event.target;
+      const formData = new FormData(form);
+      const otp_code = formData.get('otp_code');
+      const mfa_token = localStorage.getItem('mfa_token');
+      
+      if (!mfa_token) {
+        const mfaMessage = document.getElementById('mfaMessage');
+        mfaMessage.style.display = 'block';
+        mfaMessage.className = 'ui error message';
+        mfaMessage.innerHTML = '<i class="exclamation circle icon"></i> MFA token not found. Please try logging in again.';
+        return;
+      }
+      
+      const mfaMessage = document.getElementById('mfaMessage');
+      mfaMessage.style.display = 'block';
+      mfaMessage.className = 'ui message';
+      mfaMessage.innerHTML = '<div class="ui active inline loader"></div> Verifying OTP code...';
+      
+      try {
+        const response = await fetch('/api/mfa/verify', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ mfa_token: mfa_token, otp_code: otp_code })
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok && data.token) {
+          // Store tokens
+          localStorage.setItem('auth_token', data.token);
+          if (data.id_token) {
+            localStorage.setItem('id_token', data.id_token);
+          }
+          if (data.expires_in) {
+            localStorage.setItem('expires_in', data.expires_in);
+          }
+          // Clear MFA token
+          localStorage.removeItem('mfa_token');
+          // Redirect to profile page
+          window.location.href = '/profile';
+        } else {
+          mfaMessage.className = 'ui error message';
+          mfaMessage.innerHTML = `<i class="exclamation circle icon"></i> ${data.error || 'OTP verification failed'}`;
+        }
+      } catch (error) {
+        mfaMessage.className = 'ui error message';
+        mfaMessage.innerHTML = `<i class="exclamation circle icon"></i> An error occurred: ${error.message}`;
+      }
+    }
+  </script>
+</body>
+</html>
+

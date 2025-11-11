@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Profile - Embedded Auth</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/semantic-ui@2.5.0/dist/semantic.min.css">
+  <style>
+    body {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      padding: 2rem;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    }
+    
+    .container {
+      background: white;
+      border-radius: 12px;
+      padding: 3rem;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+      max-width: 900px;
+      margin: 0 auto;
+    }
+    
+    h1 {
+      text-align: center;
+      color: #333;
+      margin-bottom: 2rem;
+    }
+    
+    .logout-button {
+      margin-bottom: 2rem;
+    }
+    
+    .token-section {
+      margin-bottom: 2rem;
+    }
+    
+    .token-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1rem;
+    }
+    
+    .token-content {
+      background: #f5f5f5;
+      padding: 1rem;
+      border-radius: 4px;
+      font-family: 'Courier New', monospace;
+      font-size: 0.9rem;
+      word-break: break-all;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+    
+    .token-info {
+      margin-top: 0.5rem;
+      color: #666;
+      font-size: 0.85rem;
+    }
+    
+    .decoded-token {
+      background: #f9f9f9;
+      padding: 1rem;
+      border-radius: 4px;
+      margin-top: 1rem;
+      border-left: 3px solid #667eea;
+    }
+    
+    .decoded-token pre {
+      margin: 0;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>User Profile</h1>
+    
+    <div class="logout-button">
+      <button class="ui red button" onclick="handleLogout()">
+        <i class="sign out icon"></i> Logout
+      </button>
+    </div>
+    
+    <div id="tokenInfo">
+      <!-- Token information will be displayed here -->
+    </div>
+  </div>
+  
+  <script src="https://cdn.jsdelivr.net/npm/semantic-ui@2.5.0/dist/semantic.min.js"></script>
+  <script>
+    // Decode JWT token (base64 decode the payload)
+    function decodeJWT(token) {
+      try {
+        const parts = token.split('.');
+        if (parts.length !== 3) {
+          return null;
+        }
+        const payload = parts[1];
+        const decoded = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
+        return JSON.parse(decoded);
+      } catch (error) {
+        console.error('Error decoding JWT:', error);
+        return null;
+      }
+    }
+    
+    // Format token expiration time
+    function formatExpiration(exp) {
+      if (!exp) return 'N/A';
+      const date = new Date(exp * 1000);
+      return date.toLocaleString();
+    }
+    
+    // Display token information
+    function displayTokenInfo() {
+      const accessToken = localStorage.getItem('auth_token');
+      const idToken = localStorage.getItem('id_token');
+      const expiresIn = localStorage.getItem('expires_in');
+      
+      const tokenInfoDiv = document.getElementById('tokenInfo');
+      
+      if (!accessToken && !idToken) {
+        tokenInfoDiv.innerHTML = `
+          <div class="ui warning message">
+            <i class="exclamation triangle icon"></i> No token information found. Please log in again.
+          </div>
+        `;
+        setTimeout(() => {
+          window.location.href = '/';
+        }, 2000);
+        return;
+      }
+      
+      let html = '';
+      
+      // Access Token Section
+      if (accessToken) {
+        const decodedAccess = decodeJWT(accessToken);
+        html += `
+          <div class="token-section">
+            <div class="token-header">
+              <h3>Access Token</h3>
+            </div>
+            <div class="token-content">${accessToken}</div>
+            ${decodedAccess ? `
+              <div class="decoded-token">
+                <strong>Decoded Payload:</strong>
+                <pre>${JSON.stringify(decodedAccess, null, 2)}</pre>
+                ${decodedAccess.exp ? `
+                  <div class="token-info">
+                    <strong>Expires:</strong> ${formatExpiration(decodedAccess.exp)}
+                  </div>
+                ` : ''}
+              </div>
+            ` : ''}
+            ${expiresIn ? `
+              <div class="token-info">
+                <strong>Expires In:</strong> ${expiresIn} seconds
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }
+      
+      // ID Token Section
+      if (idToken) {
+        const decodedId = decodeJWT(idToken);
+        html += `
+          <div class="token-section">
+            <div class="token-header">
+              <h3>ID Token</h3>
+            </div>
+            <div class="token-content">${idToken}</div>
+            ${decodedId ? `
+              <div class="decoded-token">
+                <strong>Decoded Payload:</strong>
+                <pre>${JSON.stringify(decodedId, null, 2)}</pre>
+                ${decodedId.exp ? `
+                  <div class="token-info">
+                    <strong>Expires:</strong> ${formatExpiration(decodedId.exp)}
+                  </div>
+                ` : ''}
+                ${decodedId.email ? `
+                  <div class="token-info">
+                    <strong>Email:</strong> ${decodedId.email}
+                  </div>
+                ` : ''}
+                ${decodedId.name ? `
+                  <div class="token-info">
+                    <strong>Name:</strong> ${decodedId.name}
+                  </div>
+                ` : ''}
+                ${decodedId.sub ? `
+                  <div class="token-info">
+                    <strong>Subject (User ID):</strong> ${decodedId.sub}
+                  </div>
+                ` : ''}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }
+      
+      tokenInfoDiv.innerHTML = html;
+    }
+    
+    // Handle logout
+    function handleLogout() {
+      // Clear all stored tokens
+      localStorage.removeItem('auth_token');
+      localStorage.removeItem('id_token');
+      localStorage.removeItem('expires_in');
+      
+      // Redirect to login page
+      window.location.href = '/';
+    }
+    
+    // Load token info on page load
+    displayTokenInfo();
+  </script>
+</body>
+</html>
+
