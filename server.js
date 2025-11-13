@@ -3,11 +3,13 @@ const express = require('express');
 const axios = require('axios');
 const path = require('path');
 const QRCode = require('qrcode');
+const cookieParser = require('cookie-parser');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
 // Middleware
+app.use(cookieParser());
 app.use(express.json());
 app.use(express.static('public'));
 
@@ -452,6 +454,91 @@ app.post('/api/mfa/verify', async (req, res) => {
 
 app.post('/api/login/enterprise', (req, res) => {
   res.status(501).json({ error: 'Enterprise login flow not yet implemented' });
+});
+
+// OIDC Redirect Login - initiates OIDC authorization flow
+app.get('/api/login/oidc', (req, res) => {
+  const AUTH0_DOMAIN = process.env.AUTH0_DOMAIN || 'your-tenant.auth0.com';
+  const AUTH0_CLIENT_ID = process.env.AUTH0_CLIENT_ID || 'your-client-id';
+  const AUTH0_AUDIENCE = process.env.AUTH0_AUDIENCE || '';
+  const REDIRECT_URI = `${req.protocol}://${req.get('host')}/api/login/oidc/callback`;
+  
+  // Generate state for CSRF protection
+  const state = require('crypto').randomBytes(32).toString('hex');
+  
+  // Store state in session or return it to client to verify on callback
+  // For simplicity, we'll include it in the redirect and verify on callback
+  const authUrl = `https://${AUTH0_DOMAIN}/authorize?` +
+    `response_type=code&` +
+    `client_id=${encodeURIComponent(AUTH0_CLIENT_ID)}&` +
+    `redirect_uri=${encodeURIComponent(REDIRECT_URI)}&` +
+    `scope=${encodeURIComponent('openid profile email')}&` +
+    `state=${state}&` +
+    (AUTH0_AUDIENCE ? `audience=${encodeURIComponent(AUTH0_AUDIENCE)}&` : '');
+  
+  // Store state in a cookie or return to client
+  res.cookie('oidc_state', state, { httpOnly: true, maxAge: 600000 }); // 10 minutes
+  res.redirect(authUrl);
+});
+
+// OIDC Callback - handles the redirect from Auth0
+app.get('/api/login/oidc/callback', async (req, res) => {
+  const { code, state, error, error_description } = req.query;
+  
+  // Verify state matches
+  const storedState = req.cookies.oidc_state;
+  if (!storedState || storedState !== state) {
+    return res.redirect('/?error=invalid_state');
+  }
+  
+  // Clear state cookie
+  res.clearCookie('oidc_state');
+  
+  if (error) {
+    return res.redirect(`/?error=${encodeURIComponent(error_description || error)}`);
+  }
+  
+  if (!code) {
+    return res.redirect('/?error=no_authorization_code');
+  }
+  
+  const AUTH0_DOMAIN = process.env.AUTH0_DOMAIN || 'your-tenant.auth0.com';
+  const AUTH0_CLIENT_ID = process.env.AUTH0_CLIENT_ID || 'your-client-id';
+  const AUTH0_CLIENT_SECRET = process.env.AUTH0_CLIENT_SECRET || 'your-client-secret';
+  const AUTH0_AUDIENCE = process.env.AUTH0_AUDIENCE || '';
+  const REDIRECT_URI = `${req.protocol}://${req.get('host')}/api/login/oidc/callback`;
+  
+  try {
+    // Exchange authorization code for tokens
+    const response = await axios.post(`https://${AUTH0_DOMAIN}/oauth/token`, {
+      grant_type: 'authorization_code',
+      client_id: AUTH0_CLIENT_ID,
+      client_secret: AUTH0_CLIENT_SECRET,
+      code: code,
+      redirect_uri: REDIRECT_URI
+    }, {
+      headers: {
+        'Content-Type': 'application/json'
+      }
+    });
+    
+    // Store tokens in a secure way (in this case, we'll pass them via query params to a page that stores them)
+    // In production, you'd want to use secure httpOnly cookies or server-side sessions
+    const tokens = {
+      access_token: response.data.access_token,
+      id_token: response.data.id_token,
+      expires_in: response.data.expires_in
+    };
+    
+    // Redirect to a page that will store tokens in localStorage and redirect to profile
+    const tokensParam = encodeURIComponent(JSON.stringify(tokens));
+    res.redirect(`/oidc-callback.html?tokens=${tokensParam}`);
+  } catch (error) {
+    const errorData = error.response && error.response.data ? error.response.data : null;
+    const errorMessage = errorData && errorData.error_description ? errorData.error_description : 'Token exchange failed';
+    console.error('OIDC token exchange error:', errorMessage);
+    res.redirect(`/?error=${encodeURIComponent(errorMessage)}`);
+  }
 });
 
 app.listen(PORT, () => {

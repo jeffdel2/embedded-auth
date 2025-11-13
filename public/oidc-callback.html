@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Completing Login...</title>
+  <style>
+    body {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    }
+    .container {
+      background: white;
+      border-radius: 12px;
+      padding: 3rem;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+      text-align: center;
+    }
+    .loader {
+      border: 4px solid #f3f3f3;
+      border-top: 4px solid #667eea;
+      border-radius: 50%;
+      width: 40px;
+      height: 40px;
+      animation: spin 1s linear infinite;
+      margin: 0 auto 1rem;
+    }
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="loader"></div>
+    <p>Completing login...</p>
+  </div>
+  
+  <script>
+    // Get tokens from URL parameters
+    const urlParams = new URLSearchParams(window.location.search);
+    const tokensParam = urlParams.get('tokens');
+    
+    if (tokensParam) {
+      try {
+        const tokens = JSON.parse(decodeURIComponent(tokensParam));
+        
+        // Store tokens in localStorage
+        if (tokens.access_token) {
+          localStorage.setItem('auth_token', tokens.access_token);
+        }
+        if (tokens.id_token) {
+          localStorage.setItem('id_token', tokens.id_token);
+        }
+        if (tokens.expires_in) {
+          localStorage.setItem('expires_in', tokens.expires_in);
+        }
+        
+        // Redirect to profile page
+        window.location.href = '/profile';
+      } catch (error) {
+        console.error('Error parsing tokens:', error);
+        window.location.href = '/?error=token_parse_error';
+      }
+    } else {
+      window.location.href = '/?error=no_tokens';
+    }
+  </script>
+</body>
+</html>
+

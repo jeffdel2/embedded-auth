@@ -64,11 +64,23 @@
       color: #333;
       margin-bottom: 2rem;
     }
+    
+    #oidcRedirectButton {
+      background-color: #21ba45 !important;
+      color: white !important;
+    }
+    
+    #oidcRedirectButton:hover {
+      background-color: #16ab39 !important;
+    }
   </style>
 </head>
 <body>
   <div class="container">
     <h1>Sign In</h1>
+    
+    <!-- Error Message (for OIDC callback errors) -->
+    <div id="errorMessage" class="ui error message" style="display: none; margin-bottom: 1rem;"></div>
     
     <!-- Login Buttons Section -->
     <div id="loginButtons" class="login-buttons">
@@ -80,6 +92,9 @@
       </button>
       <button class="ui fluid large primary button" onclick="showLoginForm('enterprise')">
         Login with Enterprise
+      </button>
+      <button id="oidcRedirectButton" class="ui fluid large button" onclick="handleOIDCRedirect()">
+        Login with Redirect
       </button>
     </div>
     
@@ -179,6 +194,19 @@
   
   <script src="https://cdn.jsdelivr.net/npm/semantic-ui@2.5.0/dist/semantic.min.js"></script>
   <script>
+    // Check for error in URL parameters (from OIDC callback)
+    window.addEventListener('DOMContentLoaded', function() {
+      const urlParams = new URLSearchParams(window.location.search);
+      const error = urlParams.get('error');
+      if (error) {
+        const errorMessage = document.getElementById('errorMessage');
+        errorMessage.style.display = 'block';
+        errorMessage.innerHTML = `<i class="exclamation circle icon"></i> ${decodeURIComponent(error)}`;
+        // Remove error from URL
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+    });
+    
     function showLoginForm(type) {
       // Hide all buttons
       document.getElementById('loginButtons').style.display = 'none';
@@ -191,6 +219,11 @@
       // Show the selected form
       const formId = type + 'Form';
       document.getElementById(formId).classList.add('active');
+    }
+    
+    function handleOIDCRedirect() {
+      // Redirect to OIDC authorization endpoint
+      window.location.href = '/api/login/oidc';
     }
     
     function hideLoginForm() {
