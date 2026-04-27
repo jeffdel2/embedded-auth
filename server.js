@@ -13,6 +13,44 @@ app.use(cookieParser());
 app.use(express.json());
 app.use(express.static('public'));
 
+// Management API Token Cache
+let managementApiToken = null;
+let tokenExpiry = null;
+
+// Function to get Management API token (cached)
+async function getManagementApiToken() {
+  // Check if we have a valid cached token
+  if (managementApiToken && tokenExpiry && Date.now() < tokenExpiry) {
+    return managementApiToken;
+  }
+
+  const AUTH0_DOMAIN = process.env.AUTH0_DOMAIN || 'your-tenant.auth0.com';
+  const AUTH0_MANAGEMENT_CLIENT_ID = process.env.AUTH0_MANAGEMENT_CLIENT_ID;
+  const AUTH0_MANAGEMENT_CLIENT_SECRET = process.env.AUTH0_MANAGEMENT_CLIENT_SECRET;
+
+  if (!AUTH0_MANAGEMENT_CLIENT_ID || !AUTH0_MANAGEMENT_CLIENT_SECRET) {
+    throw new Error('Management API credentials not configured');
+  }
+
+  try {
+    const response = await axios.post(`https://${AUTH0_DOMAIN}/oauth/token`, {
+      grant_type: 'client_credentials',
+      client_id: AUTH0_MANAGEMENT_CLIENT_ID,
+      client_secret: AUTH0_MANAGEMENT_CLIENT_SECRET,
+      audience: `https://${AUTH0_DOMAIN}/api/v2/`
+    });
+
+    managementApiToken = response.data.access_token;
+    // Set expiry to 5 minutes before actual expiration for safety
+    tokenExpiry = Date.now() + (response.data.expires_in - 300) * 1000;
+
+    return managementApiToken;
+  } catch (error) {
+    console.error('Failed to get Management API token:', error.response?.data || error.message);
+    throw new Error('Failed to authenticate with Auth0 Management API');
+  }
+}
+
 // Serve index page
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
@@ -70,6 +108,111 @@ app.post('/api/login/password', async (req, res) => {
     res.status(statusCode).json({
       error: errorDescription
     });
+  }
+});
+
+// SIGN UP
+// Embedded sign-up endpoint with auto-login
+app.post('/api/signup', async (req, res) => {
+  const { email, password, given_name, family_name } = req.body;
+
+  // Validate required fields
+  if (!email || !password) {
+    return res.status(400).json({ error: 'Email and password are required' });
+  }
+
+  // Basic email validation
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!email.match(emailRegex)) {
+    return res.status(400).json({ error: 'Please enter a valid email address' });
+  }
+
+  // Auth0 configuration
+  const AUTH0_DOMAIN = process.env.AUTH0_DOMAIN || 'your-tenant.auth0.com';
+  const AUTH0_CLIENT_ID = process.env.AUTH0_CLIENT_ID || 'your-client-id';
+  const AUTH0_CLIENT_SECRET = process.env.AUTH0_CLIENT_SECRET || 'your-client-secret';
+  const AUTH0_AUDIENCE = process.env.AUTH0_AUDIENCE || '';
+  const AUTH0_CONNECTION = process.env.AUTH0_CONNECTION || '';
+
+  try {
+    // Get Management API token
+    const managementToken = await getManagementApiToken();
+
+    // Create user payload
+    const userPayload = {
+      email: email.trim(),
+      password: password,
+      connection: AUTH0_CONNECTION,
+      verify_email: false
+    };
+
+    // Add optional name fields if provided
+    if (given_name) {
+      userPayload.given_name = given_name.trim();
+    }
+    if (family_name) {
+      userPayload.family_name = family_name.trim();
+    }
+
+    // Create user in Auth0
+    await axios.post(`https://${AUTH0_DOMAIN}/api/v2/users`, userPayload, {
+      headers: {
+        'Authorization': `Bearer ${managementToken}`,
+        'Content-Type': 'application/json'
+      }
+    });
+
+    // Auto-login: Authenticate the newly created user using ROPG
+    const loginResponse = await axios.post(`https://${AUTH0_DOMAIN}/oauth/token`, {
+      grant_type: 'http://auth0.com/oauth/grant-type/password-realm',
+      username: email,
+      password: password,
+      client_id: AUTH0_CLIENT_ID,
+      client_secret: AUTH0_CLIENT_SECRET,
+      audience: AUTH0_AUDIENCE || undefined,
+      realm: AUTH0_CONNECTION,
+      scope: 'openid profile email'
+    }, {
+      headers: {
+        'Content-Type': 'application/json'
+      }
+    });
+
+    // Return tokens to frontend
+    res.json({
+      success: true,
+      token: loginResponse.data.access_token,
+      id_token: loginResponse.data.id_token,
+      expires_in: loginResponse.data.expires_in
+    });
+
+  } catch (error) {
+    const errorData = error.response && error.response.data ? error.response.data : null;
+    const errorMessage = errorData || error.message;
+    console.error('Auth0 signup error:', errorMessage);
+
+    // Map specific Auth0 errors to user-friendly messages
+    let statusCode = error.response && error.response.status ? error.response.status : 500;
+    let userMessage = 'Sign-up failed. Please try again.';
+
+    if (errorData) {
+      // Check for specific error codes
+      if (errorData.statusCode === 409 || errorData.code === 'auth0_idp_error' ||
+          (errorData.message && errorData.message.includes('already exists'))) {
+        statusCode = 409;
+        userMessage = 'Email already registered. Please log in.';
+      } else if (errorData.code === 'invalid_password' ||
+                 (errorData.message && errorData.message.toLowerCase().includes('password'))) {
+        statusCode = 400;
+        userMessage = 'Password must be at least 8 characters with uppercase, lowercase, number, and special character';
+      } else if (errorData.error_description) {
+        userMessage = errorData.error_description;
+      } else if (errorData.message) {
+        userMessage = errorData.message;
+      }
+    }
+
+    res.status(statusCode).json({ error: userMessage });
   }
 });
 

@@ -96,6 +96,9 @@
       <button id="oidcRedirectButton" class="ui fluid large button" onclick="handleOIDCRedirect()">
         Login with Redirect
       </button>
+      <button class="ui fluid large secondary button" onclick="showLoginForm('signup')">
+        Sign Up
+      </button>
     </div>
     
     <!-- Login Forms Section -->
@@ -189,6 +192,39 @@
           <p>This login flow is not yet implemented.</p>
         </div>
       </div>
+
+      <!-- Sign Up Form -->
+      <div id="signupForm" class="login-form">
+        <button class="ui button back-button" onclick="hideLoginForm()">
+          <i class="arrow left icon"></i> Back
+        </button>
+        <form class="ui form" id="signupLoginForm" onsubmit="handleSignupLogin(event)">
+          <div class="field">
+            <label>Email</label>
+            <input type="email" name="email" placeholder="Enter your email" required>
+          </div>
+          <div class="field">
+            <label>Password</label>
+            <input type="password" name="password" id="signupPassword" placeholder="Enter your password" required minlength="8">
+          </div>
+          <div class="field">
+            <label>Confirm Password</label>
+            <input type="password" name="confirm_password" id="signupConfirmPassword" placeholder="Confirm your password" required minlength="8">
+          </div>
+          <div class="field">
+            <label>First Name (Optional)</label>
+            <input type="text" name="given_name" placeholder="Enter your first name">
+          </div>
+          <div class="field">
+            <label>Last Name (Optional)</label>
+            <input type="text" name="family_name" placeholder="Enter your last name">
+          </div>
+          <button type="submit" class="ui fluid large secondary button">
+            Sign Up
+          </button>
+        </form>
+        <div id="signupMessage" class="ui message" style="display: none;"></div>
+      </div>
     </div>
   </div>
   
@@ -269,7 +305,9 @@
       const passwordMessage = document.getElementById('passwordMessage');
       const codeMessage = document.getElementById('codeMessage');
       const mfaMessage = document.getElementById('mfaMessage');
-      
+      const signupForm = document.getElementById('signupLoginForm');
+      const signupMessage = document.getElementById('signupMessage');
+
       if (passwordMessage) {
         passwordMessage.style.display = 'none';
         passwordMessage.className = 'ui message';
@@ -285,7 +323,13 @@
         mfaMessage.className = 'ui message';
         mfaMessage.textContent = '';
       }
-      
+      if (signupForm) signupForm.reset();
+      if (signupMessage) {
+        signupMessage.style.display = 'none';
+        signupMessage.className = 'ui message';
+        signupMessage.textContent = '';
+      }
+
       // Clear MFA token from localStorage
       localStorage.removeItem('mfa_token');
     }
@@ -673,6 +717,65 @@
       } catch (error) {
         mfaMessage.className = 'ui error message';
         mfaMessage.innerHTML = `<i class="exclamation circle icon"></i> An error occurred: ${error.message}`;
+      }
+    }
+
+    async function handleSignupLogin(event) {
+      event.preventDefault();
+
+      const form = event.target;
+      const formData = new FormData(form);
+      const email = formData.get('email');
+      const password = formData.get('password');
+      const confirmPassword = formData.get('confirm_password');
+      const given_name = formData.get('given_name');
+      const family_name = formData.get('family_name');
+
+      const messageDiv = document.getElementById('signupMessage');
+
+      // Client-side validation: Check if passwords match
+      if (password !== confirmPassword) {
+        messageDiv.style.display = 'block';
+        messageDiv.className = 'ui error message';
+        messageDiv.innerHTML = '<i class="exclamation circle icon"></i> Passwords do not match';
+        return;
+      }
+
+      messageDiv.style.display = 'block';
+      messageDiv.className = 'ui message';
+      messageDiv.innerHTML = '<div class="ui active inline loader"></div> Creating account...';
+
+      try {
+        const response = await fetch('/api/signup', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ email, password, given_name, family_name })
+        });
+
+        const data = await response.json();
+
+        if (response.ok && data.success) {
+          // Store tokens
+          if (data.token) {
+            localStorage.setItem('auth_token', data.token);
+          }
+          if (data.id_token) {
+            localStorage.setItem('id_token', data.id_token);
+          }
+          if (data.expires_in) {
+            localStorage.setItem('expires_in', data.expires_in);
+          }
+          // Redirect to profile page
+          window.location.href = '/profile';
+        } else {
+          messageDiv.className = 'ui error message';
+          messageDiv.innerHTML = `<i class="exclamation circle icon"></i> ${data.error || 'Sign-up failed'}`;
+        }
+      } catch (error) {
+        messageDiv.className = 'ui error message';
+        messageDiv.innerHTML = `<i class="exclamation circle icon"></i> An error occurred: ${error.message}`;
       }
     }
   </script>
